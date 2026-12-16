@@ -3,47 +3,54 @@
  * This software is released under the MIT License, see LICENSE.
  */
 
-window.onload = (event) => {
-    // バージョン
-    document.getElementById('version').innerText = "ver" + chrome.runtime.getManifest().version;
+const folderNameInput = document.getElementById('folder-name');
+const saveButton = document.getElementById('save-button');
 
-    chrome.storage.local.get(['folderName'], (result) => {
-        // フォルダ名
-        if ("folderName" in result) {
-            document.getElementById('folder-name').value = result.folderName;
-        }
-    });
-};
+// フォルダ名を検証し、問題があればエラーメッセージを返す
+function validateFolderName(folderName) {
+    if (/[\\/:*?"<>|\x00-\x1f]/.test(folderName)) return '無効な文字が含まれています';
+    if (/^\.|\.$/.test(folderName)) return '先頭と末尾に「.」は使えません';
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(folderName)) return 'この名前はWindowsで使用できません';
+    return null;
+}
 
-document.getElementById('save-button').addEventListener('click', (event) => {
-    // ボタンを無効化
-    event.target.classList.add('disabled');
+// ポップアップ表示
+function showToast(id, message) {
+    const toast = document.getElementById(id);
+    toast.querySelector('.toast-body').textContent = message;
+    bootstrap.Toast.getOrCreateInstance(toast).show();
+}
 
-    // フォルダ名を取得
-    const folderName = document.getElementById('folder-name').value;
+async function saveSettings() {
+    const folderName = folderNameInput.value.trim();
 
-    // フォルダ名のバリデーションチェック
-    if (folderName.match(/[\\\/:\*\?\"<>\|]/)) {
-        // ポップアップ表示
-        document.getElementById('failed-message').innerText = '無効な文字が含まれています';
-        const toast = new bootstrap.Toast(document.querySelector('.toast.myFailed')).show();
-
-        // ボタン有効化
-        event.target.classList.remove('disabled');
-
+    const error = validateFolderName(folderName);
+    if (error) {
+        showToast('failed-toast', error);
         return;
     }
 
-    const settings = {
-        folderName: folderName,
-    };
+    try {
+        await chrome.storage.local.set({ folderName });
+        folderNameInput.value = folderName;
+        showToast('success-toast', folderName ? '設定しました' : '設定しました（空欄の間は画像を保存しません）');
+    } catch (e) {
+        console.error(e);
+        showToast('failed-toast', '設定の保存に失敗しました');
+    }
+}
 
-    // 設定情報を保存
-    chrome.storage.local.set(settings, () => {
-        // ポップアップ表示
-        const toast = new bootstrap.Toast(document.querySelector('.toast.mySuccess')).show();
-
-        // ボタン有効化
-        event.target.classList.remove('disabled');
-    });
+document.getElementById('settings-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    saveButton.disabled = true;
+    try {
+        await saveSettings();
+    } finally {
+        saveButton.disabled = false;
+    }
 });
+
+document.getElementById('version').textContent = `ver${chrome.runtime.getManifest().version}`;
+
+const { folderName = '' } = await chrome.storage.local.get('folderName');
+folderNameInput.value = folderName;

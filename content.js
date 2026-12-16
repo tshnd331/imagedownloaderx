@@ -3,11 +3,16 @@
  * This software is released under the MIT License, see LICENSE.
  */
 
-function sendMessageToBackground(imageUrl) {
-    chrome.runtime.sendMessage({
-        action: 'download',
-        imageUrl: imageUrl
-    });
+async function sendMessageToBackground(imageUrls) {
+    try {
+        await chrome.runtime.sendMessage({
+            action: 'download',
+            imageUrls: imageUrls
+        });
+    } catch (error) {
+        // 拡張機能の更新後、開いたままのタブでは通信できなくなる
+        console.warn('Image Downloader X: 画像を保存できませんでした。ページを再読み込みしてください', error);
+    }
 }
 
 const MEDIA_IMG = 'img[src*="pbs.twimg.com/media/"]';
@@ -38,7 +43,8 @@ function findImages(like) {
 }
 
 window.addEventListener('click', function(event) {
-    if (!(event.target instanceof Element)) return;
+    // ページ側スクリプトによる擬似クリックは無視
+    if (!event.isTrusted || !(event.target instanceof Element)) return;
 
     // 押したいいねボタン取得
     const like = findLikeButton(event.target);
@@ -48,7 +54,6 @@ window.addEventListener('click', function(event) {
     if (event.shiftKey) return;
 
     // 重複を除いて全画像を保存
-    new Set(findImages(like).map((img) => img.src)).forEach((src) => {
-        setTimeout(sendMessageToBackground, 500, src);
-    });
+    const imageUrls = [...new Set(findImages(like).map((img) => img.src))];
+    if (imageUrls.length > 0) sendMessageToBackground(imageUrls);
 }, {capture: true});
